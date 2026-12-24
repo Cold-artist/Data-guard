@@ -7,6 +7,7 @@ from app.routes.auth import auth_bp
 from app.routes.datasets import datasets_bp
 from app.routes.health import health_bp
 from app.routes.profiling import profiling_bp
+from app.routes.quality import quality_bp
 from app.utils.errors import error_response, register_error_handlers
 
 
@@ -61,6 +62,7 @@ def create_app(config_name: str = "development") -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(datasets_bp)
     app.register_blueprint(profiling_bp)
+    app.register_blueprint(quality_bp)
 
     @app.after_request
     def apply_security_headers(response):

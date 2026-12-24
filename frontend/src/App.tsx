@@ -8,6 +8,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ProfilingPage } from "./pages/ProfilingPage";
+import { QualityPage } from "./pages/QualityPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -24,16 +25,7 @@ export default function App() {
           <Route path="/datasets" element={<DatasetsPage />} />
           <Route path="/datasets/:id" element={<DatasetDetailPage />} />
           <Route path="/profiling" element={<ProfilingPage />} />
-          <Route
-            path="/quality"
-            element={
-              <ModulePlaceholderPage
-                title="Quality"
-                phase="Phase 4–5"
-                description="Five-dimension quality scoring and rule-based validation will be implemented in Phases 4 and 5."
-              />
-            }
-          />
+          <Route path="/quality" element={<QualityPage />} />
           <Route
             path="/anomalies"
             element={
