@@ -5,8 +5,10 @@ from app.extensions import cors, db, jwt, migrate
 from app.models.user import TokenBlocklist
 from app.routes.anomalies import anomalies_bp
 from app.routes.auth import auth_bp
+from app.routes.dashboard import dashboard_bp
 from app.routes.datasets import datasets_bp
 from app.routes.health import health_bp
+from app.routes.issues import issues_bp
 from app.routes.profiling import profiling_bp
 from app.routes.quality import quality_bp
 from app.routes.validation import validation_bp
@@ -67,6 +69,8 @@ def create_app(config_name: str = "development") -> Flask:
     app.register_blueprint(quality_bp)
     app.register_blueprint(validation_bp)
     app.register_blueprint(anomalies_bp)
+    app.register_blueprint(dashboard_bp)
+    app.register_blueprint(issues_bp)
 
     @app.after_request
     def apply_security_headers(response):

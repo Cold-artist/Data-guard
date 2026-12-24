@@ -35,6 +35,28 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
   it("logs in a user and renders overview with real user info", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
+      if (url.includes("/dashboard/summary")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              kpis: {
+                total_datasets: 0,
+                total_records: 0,
+                average_quality_score: null,
+                open_issues_count: 0,
+                critical_high_issues_count: 0,
+                total_anomalies: 0,
+              },
+              quality_trends: [],
+              issues_by_severity: { Critical: 0, High: 0, Medium: 0, Low: 0 },
+              issues_by_status: { Open: 0, Investigating: 0, Resolved: 0, Ignored: 0 },
+              anomalies_by_method: {},
+              recent_activity: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
       if (url.includes("/datasets")) {
         return new Response(
           JSON.stringify({ data: [], meta: { page: 1, per_page: 1, total: 0, total_pages: 0 } }),
@@ -104,6 +126,28 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
   it("registers a user and navigates to overview", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
+      if (url.includes("/dashboard/summary")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              kpis: {
+                total_datasets: 0,
+                total_records: 0,
+                average_quality_score: null,
+                open_issues_count: 0,
+                critical_high_issues_count: 0,
+                total_anomalies: 0,
+              },
+              quality_trends: [],
+              issues_by_severity: { Critical: 0, High: 0, Medium: 0, Low: 0 },
+              issues_by_status: { Open: 0, Investigating: 0, Resolved: 0, Ignored: 0 },
+              anomalies_by_method: {},
+              recent_activity: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
       if (url.includes("/datasets")) {
         return new Response(
           JSON.stringify({ data: [], meta: { page: 1, per_page: 1, total: 0, total_pages: 0 } }),

@@ -3,6 +3,8 @@ import { AppShell } from "./components/AppShell";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AnomaliesPage } from "./pages/AnomaliesPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { IssueDetailPage } from "./pages/IssueDetailPage";
+import { IssuesPage } from "./pages/IssuesPage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -38,16 +40,8 @@ export default function App() {
               />
             }
           />
-          <Route
-            path="/issues"
-            element={
-              <ModulePlaceholderPage
-                title="Issues"
-                phase="Phase 7 & 11"
-                description="Issue tracking, investigation evidence, and feedback workflows will be implemented in Phases 7 and 11."
-              />
-            }
-          />
+          <Route path="/issues" element={<IssuesPage />} />
+          <Route path="/issues/:id" element={<IssueDetailPage />} />
           <Route
             path="/reports"
             element={
