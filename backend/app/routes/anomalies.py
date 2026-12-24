@@ -41,6 +41,9 @@ def trigger_anomalies(dataset_id: str):
         methods=data["methods"],
         iqr_multiplier=data["iqr_multiplier"],
         z_threshold=data["z_threshold"],
+        contamination=data["contamination"],
+        include_categorical_features=data["include_categorical_features"],
+        rare_threshold=data["rare_threshold"],
         columns=data.get("columns"),
     )
     return success_response(result)

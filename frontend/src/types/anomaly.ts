@@ -1,10 +1,12 @@
 import type { PaginationMeta } from "./dataset";
 
+export type AnomalyMethod = "iqr" | "zscore" | "isoforest" | "categorical";
+
 export interface AnomalyItem {
   id: string;
   dataset_id: string;
   version_id: string;
-  method: "iqr" | "zscore" | string;
+  method: AnomalyMethod | string;
   params: Record<string, unknown>;
   row_ref: number | null;
   column_name: string;
@@ -31,6 +33,19 @@ export interface SkippedColumnNotice {
   truncated?: boolean;
 }
 
+export interface MlDiagnostics {
+  enabled: boolean;
+  sample_size: number;
+  contamination: number;
+  numeric_features: string[];
+  categorical_features: string[];
+  dropped_features: Array<{ column: string; reason: string }>;
+  preprocessing: string[];
+  expected_flagged: number;
+  actual_flagged: number;
+  skipped_reason?: string;
+}
+
 export interface AnomalyListResponse {
   items: AnomalyItem[];
   summary: AnomalySummary;
@@ -44,5 +59,6 @@ export interface AnomalyRunResponse {
   evaluated_columns: string[];
   skipped: SkippedColumnNotice[];
   detected_count: number;
+  ml_diagnostics?: MlDiagnostics | null;
   summary: AnomalySummary;
 }

@@ -1,12 +1,12 @@
 from marshmallow import Schema, fields, validate
 
-from app.engine.anomalies import STATISTICAL_METHODS
+from app.engine.anomalies import ALL_METHODS, STATISTICAL_METHODS
 
 
 class RunAnomaliesSchema(Schema):
     version_id = fields.Str(allow_none=True)
     methods = fields.List(
-        fields.Str(validate=validate.OneOf(STATISTICAL_METHODS)),
+        fields.Str(validate=validate.OneOf(ALL_METHODS)),
         load_default=lambda: list(STATISTICAL_METHODS),
         validate=validate.Length(min=1),
     )
@@ -15,5 +15,12 @@ class RunAnomaliesSchema(Schema):
     )
     z_threshold = fields.Float(
         load_default=3.0, validate=validate.Range(min=1.5, max=6.0)
+    )
+    contamination = fields.Float(
+        load_default=0.05, validate=validate.Range(min=0.005, max=0.25)
+    )
+    include_categorical_features = fields.Bool(load_default=False)
+    rare_threshold = fields.Float(
+        load_default=0.02, validate=validate.Range(min=0.005, max=0.1)
     )
     columns = fields.List(fields.Str(), allow_none=True)

@@ -1,15 +1,19 @@
 import { apiRequest, apiRequestEnvelope } from "./client";
 import type {
   AnomalyItem,
+  AnomalyMethod,
   AnomalyRunResponse,
   AnomalySummary,
 } from "../types/anomaly";
 import type { PaginationMeta } from "../types/dataset";
 
 export interface RunAnomaliesPayload {
-  methods: Array<"iqr" | "zscore">;
+  methods: AnomalyMethod[];
   iqr_multiplier: number;
   z_threshold: number;
+  contamination: number;
+  include_categorical_features: boolean;
+  rare_threshold: number;
 }
 
 export const anomaliesApi = {

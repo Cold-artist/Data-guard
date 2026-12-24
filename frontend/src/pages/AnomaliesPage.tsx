@@ -21,7 +21,9 @@ import {
 } from "../components/States";
 import type {
   AnomalyItem,
+  AnomalyMethod,
   AnomalySummary,
+  MlDiagnostics,
   SkippedColumnNotice,
 } from "../types/anomaly";
 import type { Dataset, PaginationMeta } from "../types/dataset";
@@ -43,13 +45,19 @@ export function AnomaliesPage() {
 
   const [useIqr, setUseIqr] = useState(true);
   const [useZscore, setUseZscore] = useState(true);
+  const [useIsoForest, setUseIsoForest] = useState(false);
+  const [useCategorical, setUseCategorical] = useState(false);
   const [iqrMultiplier, setIqrMultiplier] = useState(1.5);
   const [zThreshold, setZThreshold] = useState(3.0);
+  const [contamination, setContamination] = useState(0.05);
+  const [includeCatFeatures, setIncludeCatFeatures] = useState(false);
+  const [rareThresholdPct, setRareThresholdPct] = useState(2.0);
 
   const [items, setItems] = useState<AnomalyItem[]>([]);
   const [summary, setSummary] = useState<AnomalySummary | null>(null);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [skipped, setSkipped] = useState<SkippedColumnNotice[]>([]);
+  const [mlDiagnostics, setMlDiagnostics] = useState<MlDiagnostics | null>(null);
   const [methodFilter, setMethodFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -119,16 +127,19 @@ export function AnomaliesPage() {
     setSelectedId(id);
     setPage(1);
     setSkipped([]);
+    setMlDiagnostics(null);
     setSearchParams(id ? { datasetId: id } : {});
   };
 
   const handleRunDetection = async () => {
     if (!selectedId) return;
-    const methods: Array<"iqr" | "zscore"> = [];
+    const methods: AnomalyMethod[] = [];
     if (useIqr) methods.push("iqr");
     if (useZscore) methods.push("zscore");
+    if (useIsoForest) methods.push("isoforest");
+    if (useCategorical) methods.push("categorical");
     if (methods.length === 0) {
-      setError("Select at least one detection method (IQR or Z-Score).");
+      setError("Select at least one detection method.");
       return;
     }
 
@@ -139,8 +150,12 @@ export function AnomaliesPage() {
         methods,
         iqr_multiplier: iqrMultiplier,
         z_threshold: zThreshold,
+        contamination,
+        include_categorical_features: includeCatFeatures,
+        rare_threshold: rareThresholdPct / 100,
       });
       setSkipped(run.skipped);
+      setMlDiagnostics(run.ml_diagnostics ?? null);
       setPage(1);
       await loadAnomalies();
     } catch (err) {
@@ -169,7 +184,7 @@ export function AnomaliesPage() {
             Anomaly Detection
           </h1>
           <p className="text-sm text-slate-500">
-            Statistical outlier detection using IQR and Z-Score (Isolation Forest arrives in Phase 8).
+            Statistical (IQR, Z-Score), ML (Isolation Forest), and categorical rare-value detection.
           </p>
         </div>
 
@@ -218,7 +233,7 @@ export function AnomaliesPage() {
           {/* Detection Controls */}
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex flex-wrap items-end gap-5">
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-4">
                 <label className="inline-flex items-center gap-2 text-sm text-slate-700">
                   <input
                     type="checkbox"
@@ -236,6 +251,24 @@ export function AnomaliesPage() {
                     className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
                   Z-Score
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={useIsoForest}
+                    onChange={(e) => setUseIsoForest(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Isolation Forest (ML)
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={useCategorical}
+                    onChange={(e) => setUseCategorical(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Categorical (Rare)
                 </label>
               </div>
 
@@ -277,6 +310,59 @@ export function AnomaliesPage() {
                 />
               </div>
 
+              {useIsoForest && (
+                <>
+                  <div>
+                    <label
+                      htmlFor="iso-contam"
+                      className="mb-1 block text-xs font-medium text-slate-600"
+                    >
+                      Contamination
+                    </label>
+                    <input
+                      id="iso-contam"
+                      type="number"
+                      min={0.005}
+                      max={0.25}
+                      step={0.005}
+                      value={contamination}
+                      onChange={(e) => setContamination(Number(e.target.value) || 0.05)}
+                      className="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <label className="inline-flex items-center gap-2 pb-1.5 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={includeCatFeatures}
+                      onChange={(e) => setIncludeCatFeatures(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    Encode categorical features
+                  </label>
+                </>
+              )}
+
+              {useCategorical && (
+                <div>
+                  <label
+                    htmlFor="rare-pct"
+                    className="mb-1 block text-xs font-medium text-slate-600"
+                  >
+                    Rare threshold (%)
+                  </label>
+                  <input
+                    id="rare-pct"
+                    type="number"
+                    min={0.5}
+                    max={10}
+                    step={0.5}
+                    value={rareThresholdPct}
+                    onChange={(e) => setRareThresholdPct(Number(e.target.value) || 2.0)}
+                    className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                  />
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={handleRunDetection}
@@ -298,6 +384,30 @@ export function AnomaliesPage() {
                 .map((s) => `${s.column} (${s.method}): ${s.reason}`)
                 .join(" · ")}`}
             />
+          )}
+
+          {mlDiagnostics && !mlDiagnostics.skipped_reason && (
+            <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 text-xs text-slate-700 space-y-1.5">
+              <p className="font-semibold text-indigo-900">
+                Isolation Forest Diagnostics
+              </p>
+              <p>
+                Sample size: <strong>{mlDiagnostics.sample_size}</strong> · Contamination:{" "}
+                <strong>{mlDiagnostics.contamination}</strong> · Expected/Flagged:{" "}
+                <strong>{mlDiagnostics.expected_flagged}</strong> /{" "}
+                <strong>{mlDiagnostics.actual_flagged}</strong>
+              </p>
+              <p>
+                Features used:{" "}
+                <span className="font-mono">
+                  {[
+                    ...mlDiagnostics.numeric_features,
+                    ...mlDiagnostics.categorical_features,
+                  ].join(", ") || "none"}
+                </span>{" "}
+                · Preprocessing: {mlDiagnostics.preprocessing.join(", ")}
+              </p>
+            </section>
           )}
 
           {/* Summary KPIs */}
@@ -322,9 +432,12 @@ export function AnomaliesPage() {
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <p className="text-xs font-medium uppercase text-slate-500">High / Critical</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-rose-700">
-                  {((summary.by_severity.High ?? 0) + (summary.by_severity.Critical ?? 0)).toLocaleString()}
+                <p className="text-xs font-medium uppercase text-slate-500">ML / Categorical</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                  {((summary.by_method.isoforest ?? 0) + (summary.by_method.categorical ?? 0)).toLocaleString()}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {summary.by_method.isoforest ?? 0} IF · {summary.by_method.categorical ?? 0} Cat
                 </p>
               </div>
             </div>
@@ -383,6 +496,8 @@ export function AnomaliesPage() {
               <option value="">All methods</option>
               <option value="iqr">IQR</option>
               <option value="zscore">Z-Score</option>
+              <option value="isoforest">Isolation Forest</option>
+              <option value="categorical">Categorical</option>
             </select>
             <select
               value={severityFilter}

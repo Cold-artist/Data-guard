@@ -51,6 +51,9 @@ def run_anomalies(
     methods: list[str] | None = None,
     iqr_multiplier: float = 1.5,
     z_threshold: float = 3.0,
+    contamination: float = 0.05,
+    include_categorical_features: bool = False,
+    rare_threshold: float = 0.02,
     columns: list[str] | None = None,
 ) -> dict:
     dataset = _get_owned_dataset(user_id, dataset_id)
@@ -68,6 +71,9 @@ def run_anomalies(
         methods=methods,
         iqr_multiplier=iqr_multiplier,
         z_threshold=z_threshold,
+        contamination=contamination,
+        include_categorical_features=include_categorical_features,
+        rare_threshold=rare_threshold,
         columns=columns,
     )
 
@@ -104,6 +110,7 @@ def run_anomalies(
         "evaluated_columns": result["evaluated_columns"],
         "skipped": result["skipped"],
         "detected_count": len(result["anomalies"]),
+        "ml_diagnostics": result.get("ml_diagnostics"),
         "summary": _compute_summary(dataset.id, version.id),
     }
 
