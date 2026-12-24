@@ -27,6 +27,7 @@ import {
   InlineAlert,
   LoadingState,
 } from "../components/States";
+import { ValidationRulesSection } from "../components/ValidationRulesSection";
 import type { Dataset } from "../types/dataset";
 import type { DimensionKey, QualitySummaryResponse } from "../types/quality";
 import { formatDateTime } from "../utils/format";
@@ -80,6 +81,7 @@ export function QualityPage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<"score" | "rules">("score");
   const [showConfig, setShowConfig] = useState(false);
   const [weights, setWeights] = useState<Record<DimensionKey, number>>(DEFAULT_WEIGHTS);
   const [maxAgeDays, setMaxAgeDays] = useState(90);
@@ -168,6 +170,9 @@ export function QualityPage() {
   };
 
   const assessment = summary?.assessment ?? null;
+  const activeDatasetColumns =
+    datasets.find((d) => d.id === selectedId)?.latest_version?.columns.map((c) => c.name) ??
+    [];
   const chartData = assessment
     ? DIMENSION_ORDER.filter((d) => assessment.dimensions[d.key]?.available).map(
         (d) => ({
@@ -296,7 +301,39 @@ export function QualityPage() {
 
       {error && <ErrorState message={error} onRetry={() => loadQuality(selectedId)} />}
 
-      {datasetsLoading ? (
+      {datasets.length > 0 && (
+        <div className="flex gap-1 border-b border-slate-200">
+          <button
+            type="button"
+            onClick={() => setActiveTab("score")}
+            className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === "score"
+                ? "border-indigo-600 text-indigo-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Quality Score
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("rules")}
+            className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === "rules"
+                ? "border-indigo-600 text-indigo-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Validation Rules
+          </button>
+        </div>
+      )}
+
+      {activeTab === "rules" && selectedId ? (
+        <ValidationRulesSection
+          datasetId={selectedId}
+          columns={activeDatasetColumns}
+        />
+      ) : datasetsLoading ? (
         <LoadingState label="Loading datasets..." />
       ) : datasets.length === 0 ? (
         <EmptyState

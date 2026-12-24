@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { authApi } from "../api/auth";
-import { tokenStorage } from "../api/client";
+import { setOnSessionExpired, tokenStorage } from "../api/client";
 import type { User } from "../types/auth";
 
 interface AuthContextValue {
@@ -26,6 +26,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    setOnSessionExpired(() => setUser(null));
+    return () => setOnSessionExpired(null);
+  }, []);
 
   useEffect(() => {
     let active = true;

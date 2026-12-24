@@ -38,10 +38,19 @@ export const tokenStorage = {
 };
 
 let refreshPromise: Promise<string | null> | null = null;
+let onSessionExpiredCallback: (() => void) | null = null;
+
+export function setOnSessionExpired(cb: (() => void) | null) {
+  onSessionExpiredCallback = cb;
+}
 
 async function attemptTokenRefresh(): Promise<string | null> {
   const refreshToken = tokenStorage.getRefresh();
-  if (!refreshToken) return null;
+  if (!refreshToken) {
+    tokenStorage.clear();
+    onSessionExpiredCallback?.();
+    return null;
+  }
 
   if (!refreshPromise) {
     refreshPromise = (async () => {
@@ -52,6 +61,7 @@ async function attemptTokenRefresh(): Promise<string | null> {
         });
         if (!res.ok) {
           tokenStorage.clear();
+          onSessionExpiredCallback?.();
           return null;
         }
         const json = (await res.json()) as { data: RefreshResponse };
@@ -72,10 +82,10 @@ interface RequestOptions extends RequestInit {
   retryOnUnauthorized?: boolean;
 }
 
-export async function apiRequest<T>(
+async function performFetch(
   path: string,
   options: RequestOptions = {}
-): Promise<T> {
+): Promise<Response> {
   const {
     skipAuth = false,
     retryOnUnauthorized = true,
@@ -84,7 +94,11 @@ export async function apiRequest<T>(
   } = options;
 
   const finalHeaders = new Headers(headers);
-  if (rest.body && !(rest.body instanceof FormData) && !finalHeaders.has("Content-Type")) {
+  if (
+    rest.body &&
+    !(rest.body instanceof FormData) &&
+    !finalHeaders.has("Content-Type")
+  ) {
     finalHeaders.set("Content-Type", "application/json");
   }
   if (!skipAuth) {
@@ -102,13 +116,21 @@ export async function apiRequest<T>(
   if (response.status === 401 && !skipAuth && retryOnUnauthorized) {
     const newAccessToken = await attemptTokenRefresh();
     if (newAccessToken) {
-      return apiRequest<T>(path, {
+      return performFetch(path, {
         ...options,
         retryOnUnauthorized: false,
       });
     }
   }
 
+  return response;
+}
+
+export async function apiRequestEnvelope<T, M = Record<string, unknown>>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<{ data: T; meta?: M }> {
+  const response = await performFetch(path, options);
   const json = await response.json().catch(() => null);
   if (!response.ok) {
     const errorPayload: ApiErrorPayload = json?.error ?? {
@@ -117,6 +139,31 @@ export async function apiRequest<T>(
     };
     throw new ApiClientError(response.status, errorPayload);
   }
+  return { data: json.data as T, meta: json.meta as M | undefined };
+}
 
-  return json.data as T;
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<T> {
+  const { data } = await apiRequestEnvelope<T>(path, options);
+  return data;
+}
+
+export async function apiDownloadBlob(
+  path: string,
+  options: RequestOptions = {}
+): Promise<Blob> {
+  const response = await performFetch(path, options);
+  if (!response.ok) {
+    const json = await response.json().catch(() => null);
+    throw new ApiClientError(
+      response.status,
+      json?.error ?? {
+        code: "download_failed",
+        message: `Download failed (${response.status}).`,
+      }
+    );
+  }
+  return response.blob();
 }

@@ -1,14 +1,9 @@
-import { apiRequest, tokenStorage, ApiClientError } from "./client";
+import { apiDownloadBlob, apiRequest, apiRequestEnvelope } from "./client";
 import type {
   Dataset,
   DatasetPreview,
   PaginationMeta,
 } from "../types/dataset";
-
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api").replace(
-  /\/+$/,
-  ""
-);
 
 export const datasetsApi = {
   async list(params?: {
@@ -24,22 +19,13 @@ export const datasetsApi = {
     if (params?.format) query.set("format", params.format);
     const suffix = query.toString() ? `?${query.toString()}` : "";
 
-    const headers = new Headers();
-    const token = tokenStorage.getAccess();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-
-    const res = await fetch(`${API_BASE_URL}/datasets${suffix}`, { headers });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new ApiClientError(
-        res.status,
-        json?.error ?? {
-          code: "request_failed",
-          message: `Failed to load datasets (${res.status}).`,
-        }
-      );
-    }
-    return { items: json.data as Dataset[], meta: json.meta as PaginationMeta };
+    const { data, meta } = await apiRequestEnvelope<Dataset[], PaginationMeta>(
+      `/datasets${suffix}`
+    );
+    return {
+      items: data,
+      meta: meta ?? { page: 1, per_page: 20, total: data.length, total_pages: 1 },
+    };
   },
 
   upload(file: File, name?: string, description?: string) {
@@ -82,25 +68,7 @@ export const datasetsApi = {
 
   async download(id: string, fallbackFilename: string, versionId?: string) {
     const query = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
-    const headers = new Headers();
-    const token = tokenStorage.getAccess();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-
-    const res = await fetch(`${API_BASE_URL}/datasets/${id}/download${query}`, {
-      headers,
-    });
-    if (!res.ok) {
-      const json = await res.json().catch(() => null);
-      throw new ApiClientError(
-        res.status,
-        json?.error ?? {
-          code: "download_failed",
-          message: `Download failed (${res.status}).`,
-        }
-      );
-    }
-
-    const blob = await res.blob();
+    const blob = await apiDownloadBlob(`/datasets/${id}/download${query}`);
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
