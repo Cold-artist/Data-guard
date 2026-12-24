@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { DatasetDetailPage } from "./pages/DatasetDetailPage";
+import { DatasetsPage } from "./pages/DatasetsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -18,16 +20,8 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route index element={<OverviewPage />} />
-          <Route
-            path="/datasets"
-            element={
-              <ModulePlaceholderPage
-                title="Datasets"
-                phase="Phase 2"
-                description="CSV, XLSX, and JSON upload with validation, external file storage, and dataset preview will be implemented in Phase 2."
-              />
-            }
-          />
+          <Route path="/datasets" element={<DatasetsPage />} />
+          <Route path="/datasets/:id" element={<DatasetDetailPage />} />
           <Route
             path="/profiling"
             element={

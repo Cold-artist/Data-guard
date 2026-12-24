@@ -1,3 +1,10 @@
+from app.models.dataset import Dataset, DatasetVersion
 from app.models.user import PasswordResetToken, TokenBlocklist, User
 
-__all__ = ["User", "TokenBlocklist", "PasswordResetToken"]
+__all__ = [
+    "User",
+    "TokenBlocklist",
+    "PasswordResetToken",
+    "Dataset",
+    "DatasetVersion",
+]

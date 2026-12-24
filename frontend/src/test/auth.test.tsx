@@ -33,8 +33,15 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
   });
 
   it("logs in a user and renders overview with real user info", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/datasets")) {
+        return new Response(
+          JSON.stringify({ data: [], meta: { page: 1, per_page: 1, total: 0, total_pages: 0 } }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
         JSON.stringify({
           data: {
             user: {
@@ -53,8 +60,8 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
           },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } }
-      )
-    );
+      );
+    });
 
     renderApp("/login");
     const user = userEvent.setup();
@@ -66,7 +73,7 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
     expect(await screen.findByText(/welcome, jane doe/i)).toBeInTheDocument();
     expect(tokenStorage.getAccess()).toBe("acc-123");
     expect(tokenStorage.getRefresh()).toBe("ref-456");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalled();
   });
 
   it("shows server error on invalid login credentials", async () => {
@@ -95,8 +102,15 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
   });
 
   it("registers a user and navigates to overview", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/datasets")) {
+        return new Response(
+          JSON.stringify({ data: [], meta: { page: 1, per_page: 1, total: 0, total_pages: 0 } }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
         JSON.stringify({
           data: {
             user: {
@@ -115,8 +129,8 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
           },
         }),
         { status: 201, headers: { "Content-Type": "application/json" } }
-      )
-    );
+      );
+    });
 
     renderApp("/register");
     const user = userEvent.setup();

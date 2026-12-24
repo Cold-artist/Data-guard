@@ -1,12 +1,12 @@
 # DataGuard — Progress Log
 
 ## Status Summary
-- **Current Phase:** Phase 1 complete — awaiting approval for Phase 2
-- **Last Completed Step:** Phase 1 (Foundation, setup, DB config, migrations, JWT auth & user isolation, React auth shell)
+- **Current Phase:** Phase 2 complete — awaiting approval for Phase 3
+- **Last Completed Step:** Phase 2 (Dataset management, CSV/XLSX/JSON parsing & validation, external `StorageBackend`, dataset preview/download/soft-delete, React Datasets UI)
 
 ## Phase Checklist
-- [x] Phase 1: Foundation, project setup, DB config, auth & user isolation
-- [ ] Phase 2: Dataset management & file storage (CSV, XLSX, JSON)
+- [x] Phase 1: Foundation, project setup, DB config, auth & user isolation (`a6aa29d`)
+- [x] Phase 2: Dataset management & file storage (CSV, XLSX, JSON)
 - [ ] Phase 3: Automated data profiling
 - [ ] Phase 4: Data quality scoring (5 dimensions, configurable weights)
 - [ ] Phase 5: Rule-based validation engine
@@ -20,20 +20,19 @@
 
 ## Technical Decisions
 - Canonical requirements: `PRD.md` (v1.2).
-- Quality dimensions: 5 PRD dimensions (unavailable dimensions excluded, never scored 100).
-- Rule templates deferred to Phase 3 (post-MVP) unless requested.
-- Password hashing: `werkzeug.security` (built-in `scrypt`/`pbkdf2`).
-- JWT auth: `Flask-JWT-Extended` with access + refresh tokens and server-side revocation (`token_blocklist`).
-- Password reset: hashed expiring tokens (`password_reset_tokens`) with non-enumerating API response; reports `email_delivery: "not_configured"` when SMTP is absent.
-- Environment compatibility: All Phase 1 packages installed cleanly on Python 3.14.0 (`psycopg-binary 3.3.11`, `SQLAlchemy 2.1.10`, `Flask 3.1.3`, `marshmallow 4.4.0`). Frontend uses React 18 + Vite 6 + Tailwind CSS 3 + separate `vitest.config.ts`.
+- Raw file storage: `LocalStorageBackend` behind abstract `StorageBackend` using UUID keys under `STORAGE_LOCAL_PATH` with strict path-traversal checks. Raw files never stored in PostgreSQL.
+- Soft-delete policy: `DELETE /api/datasets/{id}` marks `deleted_at` and hides from user queries while preserving version metadata/files for future recovery/purge.
+- Data parsing: `pandas 3.1.2` + `numpy 2.5.5` + `openpyxl 3.1.5` (native cp314-win_amd64 wheels available). CSV tries `utf-8-sig`/`utf-8`/`latin-1`; JSON supports records and JSONL; empty/header-only/corrupt files rejected cleanly.
+- JSON safety: `app/utils/json_utils.py` sanitizes `NaN`, `Infinity`, `NaT`, `Decimal`, numpy scalars, and datetimes.
+- Git repo initialized directly inside `Data Guard/` (previously only parent user home had an unrelated `.git`).
 
-## Test Results (Phase 1)
-- Backend (`pytest -c backend/pytest.ini -v`): **13 passed**, 0 warnings.
-- Migrations (`flask db init / migrate / upgrade`): **passed** (initial revision `0a82dcc82476` generated & verified against temp SQLite DB).
-- Frontend (`vitest run`): **5 passed** (2 React Router v7 future-flag warnings only).
-- Frontend build (`tsc -b && vite build`): **passed** cleanly (`dist/` built in 3.36s).
+## Test Results (Phase 2)
+- Backend (`pytest -c backend/pytest.ini -v`): **22 passed**, 0 warnings.
+- Migrations (`flask db upgrade` from empty DB): **passed** (`0a82dcc82476` → `ffc68fd39d9a`).
+- Frontend (`vitest run`): **7 passed**.
+- Frontend build (`tsc -b && vite build`): **passed** cleanly (`6.51s`).
 
 ## Known Issues / Next Prerequisites
-- PostgreSQL 18 is installed locally (`C:\Program Files\PostgreSQL\18`), but no `.env` / live PostgreSQL database has been connected and migrated yet.
-- Verify Python 3.14 wheels for data/ML libraries (`pandas`, `numpy`, `scipy`, `scikit-learn`, `openpyxl`, `pandera`, `evidently`) when starting Phases 2–3.
-- `npm audit` reported 10 upstream transitive vulnerabilities (mostly dev dependencies from Vitest/jsdom); worth reviewing before production deployment in Phase 12.
+- Local Git repo has **no remote (`origin`)** yet; provide a GitHub repository URL to push checkpoints remotely.
+- Local PostgreSQL 18 is installed (`C:\Program Files\PostgreSQL\18`), not yet wired into `backend/.env`.
+- Check Python 3.14 wheel availability for `scipy`, `scikit-learn`, `pandera`, `evidently` ahead of Phases 6/8/9.

@@ -4,6 +4,7 @@ from app.config import CONFIG_MAP
 from app.extensions import cors, db, jwt, migrate
 from app.models.user import TokenBlocklist
 from app.routes.auth import auth_bp
+from app.routes.datasets import datasets_bp
 from app.routes.health import health_bp
 from app.utils.errors import error_response, register_error_handlers
 
@@ -57,6 +58,7 @@ def create_app(config_name: str = "development") -> Flask:
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(datasets_bp)
 
     @app.after_request
     def apply_security_headers(response):
