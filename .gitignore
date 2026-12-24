@@ -10,9 +10,15 @@ htmlcov/
 
 # Environment & secrets
 .env
+.env.*
+!.env.example
 backend/.env
 frontend/.env
 *.local
+*.pem
+*.key
+instance/
+backend/instance/
 
 # Storage (raw user uploads)
 storage/
