@@ -3,6 +3,7 @@ from flask import Flask
 from app.config import CONFIG_MAP
 from app.extensions import cors, db, jwt, migrate
 from app.models.user import TokenBlocklist
+from app.routes.anomalies import anomalies_bp
 from app.routes.auth import auth_bp
 from app.routes.datasets import datasets_bp
 from app.routes.health import health_bp
@@ -65,6 +66,7 @@ def create_app(config_name: str = "development") -> Flask:
     app.register_blueprint(profiling_bp)
     app.register_blueprint(quality_bp)
     app.register_blueprint(validation_bp)
+    app.register_blueprint(anomalies_bp)
 
     @app.after_request
     def apply_security_headers(response):

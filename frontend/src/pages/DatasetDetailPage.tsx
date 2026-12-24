@@ -1,4 +1,4 @@
-import { ArrowLeft, BarChart3, Download, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { Activity, ArrowLeft, BarChart3, Download, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
@@ -176,6 +176,13 @@ export function DatasetDetailPage() {
           >
             <ShieldCheck className="h-4 w-4" />
             Quality
+          </Link>
+          <Link
+            to={`/anomalies?datasetId=${dataset.id}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Activity className="h-4 w-4" />
+            Anomalies
           </Link>
           <button
             type="button"

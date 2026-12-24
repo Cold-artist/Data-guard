@@ -1,3 +1,4 @@
+from app.models.anomaly import AnomalyResult
 from app.models.dataset import Dataset, DatasetVersion
 from app.models.profile import DatasetColumn, DatasetProfile
 from app.models.quality import QualityAssessment
@@ -15,4 +16,5 @@ __all__ = [
     "QualityAssessment",
     "ValidationRule",
     "QualityIssue",
+    "AnomalyResult",
 ]

@@ -1,0 +1,140 @@
+from sqlalchemy import func
+
+from app.engine.anomalies import detect_statistical_anomalies
+from app.engine.loader import DatasetLoadError, load_dataframe
+from app.extensions import db
+from app.models.anomaly import AnomalyResult
+from app.services.dataset_service import _get_dataset_version, _get_owned_dataset
+from app.services.storage_service import StorageError, get_storage_backend
+from app.utils.errors import ApiError
+
+
+def _compute_summary(dataset_id: str, version_id: str) -> dict:
+    base = AnomalyResult.query.filter_by(dataset_id=dataset_id, version_id=version_id)
+    total = base.count()
+
+    by_method = {
+        method: count
+        for method, count in db.session.query(AnomalyResult.method, func.count(AnomalyResult.id))
+        .filter_by(dataset_id=dataset_id, version_id=version_id)
+        .group_by(AnomalyResult.method)
+        .all()
+    }
+    by_severity = {
+        sev: count
+        for sev, count in db.session.query(AnomalyResult.severity, func.count(AnomalyResult.id))
+        .filter_by(dataset_id=dataset_id, version_id=version_id)
+        .group_by(AnomalyResult.severity)
+        .all()
+    }
+    by_column = [
+        {"column": col, "count": count}
+        for col, count in db.session.query(AnomalyResult.column_name, func.count(AnomalyResult.id))
+        .filter_by(dataset_id=dataset_id, version_id=version_id)
+        .group_by(AnomalyResult.column_name)
+        .order_by(func.count(AnomalyResult.id).desc())
+        .limit(15)
+        .all()
+    ]
+    return {
+        "total": total,
+        "by_method": by_method,
+        "by_severity": by_severity,
+        "by_column": by_column,
+    }
+
+
+def run_anomalies(
+    user_id: str,
+    dataset_id: str,
+    version_id: str | None = None,
+    methods: list[str] | None = None,
+    iqr_multiplier: float = 1.5,
+    z_threshold: float = 3.0,
+    columns: list[str] | None = None,
+) -> dict:
+    dataset = _get_owned_dataset(user_id, dataset_id)
+    version = _get_dataset_version(dataset, version_id)
+    storage = get_storage_backend()
+
+    try:
+        file_path = storage.resolve_path(version.storage_key)
+        df = load_dataframe(file_path, version.file_format)
+    except (StorageError, DatasetLoadError) as exc:
+        raise ApiError(str(exc), 500, "anomaly_detection_failed") from exc
+
+    result = detect_statistical_anomalies(
+        df=df,
+        methods=methods,
+        iqr_multiplier=iqr_multiplier,
+        z_threshold=z_threshold,
+        columns=columns,
+    )
+
+    # Replace previous results for the re-run methods cleanly so tuned thresholds don't duplicate
+    AnomalyResult.query.filter(
+        AnomalyResult.dataset_id == dataset.id,
+        AnomalyResult.version_id == version.id,
+        AnomalyResult.method.in_(result["methods"]),
+    ).delete(synchronize_session=False)
+
+    for item in result["anomalies"]:
+        db.session.add(
+            AnomalyResult(
+                dataset_id=dataset.id,
+                version_id=version.id,
+                method=item["method"],
+                params_json=item["params"],
+                row_ref=item["row_ref"],
+                column_name=item["column_name"],
+                detected_value=item["detected_value"],
+                score=item["score"],
+                severity=item["severity"],
+                is_rule_violation=False,
+                explanation=item["explanation"],
+                evidence_json=item["evidence"],
+            )
+        )
+    db.session.commit()
+
+    return {
+        "dataset_id": dataset.id,
+        "version_id": version.id,
+        "methods": result["methods"],
+        "evaluated_columns": result["evaluated_columns"],
+        "skipped": result["skipped"],
+        "detected_count": len(result["anomalies"]),
+        "summary": _compute_summary(dataset.id, version.id),
+    }
+
+
+def list_anomalies(
+    user_id: str,
+    dataset_id: str,
+    version_id: str | None = None,
+    method: str | None = None,
+    severity: str | None = None,
+    column_name: str | None = None,
+    page: int = 1,
+    per_page: int = 25,
+) -> tuple[list[dict], int, dict]:
+    dataset = _get_owned_dataset(user_id, dataset_id)
+    version = _get_dataset_version(dataset, version_id)
+
+    query = AnomalyResult.query.filter_by(dataset_id=dataset.id, version_id=version.id)
+    if method:
+        query = query.filter_by(method=method)
+    if severity:
+        query = query.filter_by(severity=severity)
+    if column_name:
+        query = query.filter_by(column_name=column_name)
+
+    total = query.count()
+    items = (
+        query.order_by(AnomalyResult.score.desc().nullslast(), AnomalyResult.detected_at.desc())
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+        .all()
+    )
+    summary = _compute_summary(dataset.id, version.id)
+    return [i.to_dict() for i in items], total, summary

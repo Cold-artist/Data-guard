@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AnomaliesPage } from "./pages/AnomaliesPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
@@ -26,16 +27,7 @@ export default function App() {
           <Route path="/datasets/:id" element={<DatasetDetailPage />} />
           <Route path="/profiling" element={<ProfilingPage />} />
           <Route path="/quality" element={<QualityPage />} />
-          <Route
-            path="/anomalies"
-            element={
-              <ModulePlaceholderPage
-                title="Anomalies"
-                phase="Phase 6 & 8"
-                description="Statistical anomaly detection (IQR, Z-Score) and Isolation Forest will be implemented in Phases 6 and 8."
-              />
-            }
-          />
+          <Route path="/anomalies" element={<AnomaliesPage />} />
           <Route
             path="/drift"
             element={
