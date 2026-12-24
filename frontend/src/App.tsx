@@ -7,6 +7,7 @@ import { DatasetsPage } from "./pages/DatasetsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ProfilingPage } from "./pages/ProfilingPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -22,16 +23,7 @@ export default function App() {
           <Route index element={<OverviewPage />} />
           <Route path="/datasets" element={<DatasetsPage />} />
           <Route path="/datasets/:id" element={<DatasetDetailPage />} />
-          <Route
-            path="/profiling"
-            element={
-              <ModulePlaceholderPage
-                title="Profiling"
-                phase="Phase 3"
-                description="Automated dataset summaries and column-level statistical profiling will be implemented in Phase 3."
-              />
-            }
-          />
+          <Route path="/profiling" element={<ProfilingPage />} />
           <Route
             path="/quality"
             element={

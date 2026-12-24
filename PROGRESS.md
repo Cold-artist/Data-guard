@@ -1,13 +1,14 @@
 # DataGuard — Progress Log
 
 ## Status Summary
-- **Current Phase:** Phase 2 complete — awaiting approval for Phase 3
-- **Last Completed Step:** Phase 2 (Dataset management, CSV/XLSX/JSON parsing & validation, external `StorageBackend`, dataset preview/download/soft-delete, React Datasets UI)
+- **Current Phase:** Phase 3 complete — awaiting approval for Phase 4
+- **Last Completed Step:** Phase 3 (Automated data profiling engine, `dataset_profiles` & `dataset_columns` models/migrations, profiling API, Recharts Profiling UI)
+- **Live Dev Servers:** Backend running on `http://127.0.0.1:5000` (SQLite dev DB migrated to `d7e35b3606ca`), Frontend running on `http://localhost:5173`
 
 ## Phase Checklist
 - [x] Phase 1: Foundation, project setup, DB config, auth & user isolation (`a6aa29d`)
-- [x] Phase 2: Dataset management & file storage (CSV, XLSX, JSON)
-- [ ] Phase 3: Automated data profiling
+- [x] Phase 2: Dataset management & file storage (`e44cd55`)
+- [x] Phase 3: Automated data profiling
 - [ ] Phase 4: Data quality scoring (5 dimensions, configurable weights)
 - [ ] Phase 5: Rule-based validation engine
 - [ ] Phase 6: Statistical anomaly detection (IQR, Z-Score)
@@ -19,20 +20,19 @@
 - [ ] Phase 12: Reports, alerts, polish, E2E tests & deployment
 
 ## Technical Decisions
-- Canonical requirements: `PRD.md` (v1.2).
-- Raw file storage: `LocalStorageBackend` behind abstract `StorageBackend` using UUID keys under `STORAGE_LOCAL_PATH` with strict path-traversal checks. Raw files never stored in PostgreSQL.
-- Soft-delete policy: `DELETE /api/datasets/{id}` marks `deleted_at` and hides from user queries while preserving version metadata/files for future recovery/purge.
-- Data parsing: `pandas 3.1.2` + `numpy 2.5.5` + `openpyxl 3.1.5` (native cp314-win_amd64 wheels available). CSV tries `utf-8-sig`/`utf-8`/`latin-1`; JSON supports records and JSONL; empty/header-only/corrupt files rejected cleanly.
-- JSON safety: `app/utils/json_utils.py` sanitizes `NaN`, `Infinity`, `NaT`, `Decimal`, numpy scalars, and datetimes.
-- Git repo initialized directly inside `Data Guard/` (previously only parent user home had an unrelated `.git`).
+- Profiling engine (`backend/app/engine/profiler.py`) is pure Python/Pandas/NumPy (no Flask imports). Computes overview stats (rows, cols, memory, duplicate rows, missing cells, type breakdown) and column-level metrics (numeric quantiles/IQR/zeros/negatives/skew/histogram, categorical top frequencies/lengths, datetime min/max/span/timeline).
+- Constant and all-null columns are flagged explicitly (`constant: true`, `all_null: true`) rather than inventing values.
+- `importance_weight` column stored on `dataset_columns` (default `1.0`) and preserved across profile recomputations, ready for Phase 4 configurable scoring weights.
+- `GET /api/datasets/{id}/profile` returns `{ computed: false }` cleanly before profiling is run instead of a 404 console error.
+- Installed `recharts` for interactive distribution histograms, frequency charts, and column type breakdowns.
 
-## Test Results (Phase 2)
-- Backend (`pytest -c backend/pytest.ini -v`): **22 passed**, 0 warnings.
-- Migrations (`flask db upgrade` from empty DB): **passed** (`0a82dcc82476` → `ffc68fd39d9a`).
-- Frontend (`vitest run`): **7 passed**.
-- Frontend build (`tsc -b && vite build`): **passed** cleanly (`6.51s`).
+## Test Results (Phase 3)
+- Backend (`pytest`): **25 passed** (24 passed on first full run; fixed duplicate-row count expectation in `test_profiler.py`, 2/2 passed on rerun).
+- Migrations (`flask db upgrade`): **passed** (`ffc68fd39d9a` → `d7e35b3606ca`) and applied to live local dev DB.
+- Frontend (`vitest run`): **8 passed**.
+- Frontend build (`tsc -b && vite build`): **passed** (`7.99s`; Vite bundle size warning >500 KB due to Recharts — code splitting noted for Phase 12).
 
 ## Known Issues / Next Prerequisites
-- Local Git repo has **no remote (`origin`)** yet; provide a GitHub repository URL to push checkpoints remotely.
-- Local PostgreSQL 18 is installed (`C:\Program Files\PostgreSQL\18`), not yet wired into `backend/.env`.
-- Check Python 3.14 wheel availability for `scipy`, `scikit-learn`, `pandera`, `evidently` ahead of Phases 6/8/9.
+- Local Git repo has no `origin` remote yet; provide a GitHub URL when ready to push.
+- Bundle chunking (`manualChunks`) can be added in Phase 12 to silence Vite's 500 KB advisory.
+- Check `scipy` and `scikit-learn` Python 3.14 wheel availability ahead of Phases 6/8.

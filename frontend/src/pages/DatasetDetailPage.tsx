@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, BarChart3, Download, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
@@ -163,6 +163,13 @@ export function DatasetDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Link
+            to={`/profiling?datasetId=${dataset.id}`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            <BarChart3 className="h-4 w-4" />
+            Profile
+          </Link>
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
