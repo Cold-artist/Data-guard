@@ -1,5 +1,6 @@
 from app.models.anomaly import AnomalyResult
 from app.models.dataset import Dataset, DatasetVersion
+from app.models.feedback import AnomalyFeedback
 from app.models.monitoring import DriftAssessment, SchemaSnapshot
 from app.models.profile import DatasetColumn, DatasetProfile
 from app.models.quality import QualityAssessment
@@ -20,4 +21,5 @@ __all__ = [
     "AnomalyResult",
     "SchemaSnapshot",
     "DriftAssessment",
+    "AnomalyFeedback",
 ]

@@ -1,9 +1,11 @@
 import { apiRequest, apiRequestEnvelope } from "./client";
 import type {
+  AnomalyFeedback,
   AnomalyItem,
   AnomalyMethod,
   AnomalyRunResponse,
   AnomalySummary,
+  FeedbackLabel,
 } from "../types/anomaly";
 import type { PaginationMeta } from "../types/dataset";
 
@@ -56,5 +58,15 @@ export const anomaliesApi = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  submitFeedback(anomalyId: string, label: FeedbackLabel, comment?: string) {
+    return apiRequest<{ feedback: AnomalyFeedback }>(
+      `/anomalies/${anomalyId}/feedback`,
+      {
+        method: "POST",
+        body: JSON.stringify({ label, comment }),
+      }
+    );
   },
 };

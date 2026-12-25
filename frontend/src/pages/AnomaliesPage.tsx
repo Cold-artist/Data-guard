@@ -23,6 +23,7 @@ import type {
   AnomalyItem,
   AnomalyMethod,
   AnomalySummary,
+  FeedbackLabel,
   MlDiagnostics,
   SkippedColumnNotice,
 } from "../types/anomaly";
@@ -166,6 +167,18 @@ export function AnomaliesPage() {
       );
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleFeedback = async (anomalyId: string, label: FeedbackLabel) => {
+    setError(null);
+    try {
+      await anomaliesApi.submitFeedback(anomalyId, label);
+      await loadAnomalies();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.message : "Failed to save feedback."
+      );
     }
   };
 
@@ -482,6 +495,21 @@ export function AnomaliesPage() {
             </div>
           )}
 
+          {summary?.feedback_summary && summary.total > 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">Feedback:</span>
+              <span>TP: {summary.feedback_summary.true_positive}</span>
+              <span>FP: {summary.feedback_summary.false_positive}</span>
+              <span>Investigating: {summary.feedback_summary.needs_investigation}</span>
+              <span>Unreviewed: {summary.feedback_summary.unreviewed}</span>
+              {summary.feedback_summary.false_positive_rate !== null && (
+                <span className="ml-auto font-medium text-slate-800">
+                  FP Rate: {summary.feedback_summary.false_positive_rate}%
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Filters */}
           <div className="flex flex-wrap gap-3">
             <select
@@ -537,6 +565,7 @@ export function AnomaliesPage() {
                       <th className="px-4 py-2.5">Score</th>
                       <th className="px-4 py-2.5">Severity</th>
                       <th className="px-4 py-2.5">Explanation</th>
+                      <th className="px-4 py-2.5">Feedback</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -570,6 +599,34 @@ export function AnomaliesPage() {
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600 max-w-md">
                           {item.explanation}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="flex gap-1">
+                            {(
+                              [
+                                { label: "true_positive", short: "TP", active: "bg-emerald-600 text-white" },
+                                { label: "false_positive", short: "FP", active: "bg-slate-700 text-white" },
+                                { label: "needs_investigation", short: "?", active: "bg-amber-500 text-white" },
+                              ] as const
+                            ).map((btn) => {
+                              const isSelected = item.feedback?.label === btn.label;
+                              return (
+                                <button
+                                  key={btn.label}
+                                  type="button"
+                                  title={btn.label.replace("_", " ")}
+                                  onClick={() => handleFeedback(item.id, btn.label)}
+                                  className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                                    isSelected
+                                      ? btn.active
+                                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                  }`}
+                                >
+                                  {btn.short}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </td>
                       </tr>
                     ))}

@@ -1,6 +1,12 @@
 from marshmallow import Schema, fields, validate
 
 from app.engine.anomalies import ALL_METHODS, STATISTICAL_METHODS
+from app.models.feedback import FEEDBACK_LABELS
+
+
+class AnomalyFeedbackSchema(Schema):
+    label = fields.Str(required=True, validate=validate.OneOf(FEEDBACK_LABELS))
+    comment = fields.Str(allow_none=True, validate=validate.Length(max=2000))
 
 
 class RunAnomaliesSchema(Schema):

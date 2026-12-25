@@ -2,6 +2,24 @@ import type { PaginationMeta } from "./dataset";
 
 export type AnomalyMethod = "iqr" | "zscore" | "isoforest" | "categorical";
 
+export type FeedbackLabel = "true_positive" | "false_positive" | "needs_investigation";
+
+export interface AnomalyFeedback {
+  id: string;
+  anomaly_id: string;
+  label: FeedbackLabel;
+  comment: string | null;
+  updated_at: string | null;
+}
+
+export interface FeedbackSummary {
+  true_positive: number;
+  false_positive: number;
+  needs_investigation: number;
+  unreviewed: number;
+  false_positive_rate: number | null;
+}
+
 export interface AnomalyItem {
   id: string;
   dataset_id: string;
@@ -17,6 +35,7 @@ export interface AnomalyItem {
   explanation: string;
   evidence: Record<string, unknown>;
   detected_at: string | null;
+  feedback?: AnomalyFeedback | null;
 }
 
 export interface AnomalySummary {
@@ -24,6 +43,7 @@ export interface AnomalySummary {
   by_method: Record<string, number>;
   by_severity: Record<string, number>;
   by_column: Array<{ column: string; count: number }>;
+  feedback_summary?: FeedbackSummary;
 }
 
 export interface SkippedColumnNotice {

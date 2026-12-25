@@ -129,6 +129,54 @@ export function IssueDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {/* Intelligent Investigation Context */}
+          {issue.investigation && (
+            <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-5 space-y-3 text-sm">
+              <h2 className="text-base font-semibold text-indigo-950">
+                Evidence-Based Investigation Context
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                <div>
+                  <span className="font-semibold text-slate-600 uppercase">Root Cause Category:</span>{" "}
+                  <span className="rounded bg-white px-2 py-0.5 font-medium text-indigo-800 border border-indigo-200">
+                    {issue.investigation.root_cause_category.replace(/_/g, " ")}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-600 uppercase">Magnitude:</span>{" "}
+                  <span className="text-slate-800">{issue.investigation.magnitude}</span>
+                </div>
+              </div>
+              {issue.investigation.drift_signal && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <strong>Correlated Drift Signal:</strong> {issue.investigation.drift_signal.status} (PSI=
+                  {issue.investigation.drift_signal.psi ?? "—"}) —{" "}
+                  {issue.investigation.drift_signal.explanation}
+                </div>
+              )}
+              {issue.investigation.related_failed_rules.length > 0 && (
+                <div className="text-xs">
+                  <p className="font-semibold text-slate-600 uppercase mb-1">
+                    Related Open Issues on Same Column
+                  </p>
+                  <ul className="space-y-1">
+                    {issue.investigation.related_failed_rules.map((r) => (
+                      <li key={r.id}>
+                        <Link
+                          to={`/issues/${r.id}`}
+                          className="text-indigo-700 hover:underline font-medium"
+                        >
+                          {r.title}
+                        </Link>{" "}
+                        <span className="text-slate-500">({r.severity})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Sample Affected Values */}
           <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
             <h2 className="text-base font-semibold text-slate-900">

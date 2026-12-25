@@ -22,4 +22,20 @@ export interface IssueRecord {
   updated_at: string | null;
   suggested_steps?: string[];
   rule?: ValidationRule | null;
+  investigation?: {
+    root_cause_category: string;
+    magnitude: string;
+    related_failed_rules: Array<{
+      id: string;
+      title: string;
+      severity: string;
+      category: string;
+    }>;
+    drift_signal: {
+      status: string;
+      psi: number | null;
+      explanation: string;
+      assessed_at: string | null;
+    } | null;
+  };
 }

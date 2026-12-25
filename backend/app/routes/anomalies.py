@@ -1,14 +1,37 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
 
-from app.schemas.anomaly import RunAnomaliesSchema
-from app.services.anomaly_service import list_anomalies, run_anomalies
+from app.schemas.anomaly import AnomalyFeedbackSchema, RunAnomaliesSchema
+from app.services.anomaly_service import (
+    list_anomalies,
+    run_anomalies,
+    submit_anomaly_feedback,
+)
 from app.utils.auth import get_current_user
 from app.utils.errors import ApiError
 from app.utils.responses import success_response
 
 anomalies_bp = Blueprint("anomalies", __name__, url_prefix="/api/datasets")
+feedback_bp = Blueprint("anomaly_feedback", __name__, url_prefix="/api/anomalies")
 run_anomalies_schema = RunAnomaliesSchema()
+feedback_schema = AnomalyFeedbackSchema()
+
+
+@feedback_bp.post("/<anomaly_id>/feedback")
+@jwt_required()
+def post_anomaly_feedback(anomaly_id: str):
+    user = get_current_user()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise ApiError("Request body must be valid JSON.", 400, "invalid_json")
+    data = feedback_schema.load(payload)
+    fb = submit_anomaly_feedback(
+        user_id=user.id,
+        anomaly_id=anomaly_id,
+        label=data["label"],
+        comment=data.get("comment"),
+    )
+    return success_response({"feedback": fb})
 
 
 def _parse_int(name: str, default: int, min_v: int, max_v: int) -> int:

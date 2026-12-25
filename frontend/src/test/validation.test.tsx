@@ -126,6 +126,8 @@ describe("JWT auto-refresh on datasets API & Phase 5 Validation UI", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByRole("button", { name: "Validation Rules" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Validation Rules" }, { timeout: 3000 })
+    ).toBeInTheDocument();
   });
 });

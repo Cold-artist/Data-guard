@@ -4,12 +4,14 @@ from app.engine.anomalies import detect_statistical_anomalies
 from app.engine.loader import DatasetLoadError, load_dataframe
 from app.extensions import db
 from app.models.anomaly import AnomalyResult
+from app.models.dataset import Dataset
+from app.models.feedback import AnomalyFeedback
 from app.services.dataset_service import _get_dataset_version, _get_owned_dataset
 from app.services.storage_service import StorageError, get_storage_backend
 from app.utils.errors import ApiError
 
 
-def _compute_summary(dataset_id: str, version_id: str) -> dict:
+def _compute_summary(dataset_id: str, version_id: str, user_id: str | None = None) -> dict:
     base = AnomalyResult.query.filter_by(dataset_id=dataset_id, version_id=version_id)
     total = base.count()
 
@@ -36,11 +38,40 @@ def _compute_summary(dataset_id: str, version_id: str) -> dict:
         .limit(15)
         .all()
     ]
+
+    feedback_counts = {
+        "true_positive": 0,
+        "false_positive": 0,
+        "needs_investigation": 0,
+    }
+    if user_id:
+        rows = (
+            db.session.query(AnomalyFeedback.label, func.count(AnomalyFeedback.id))
+            .join(AnomalyResult, AnomalyFeedback.anomaly_id == AnomalyResult.id)
+            .filter(
+                AnomalyResult.dataset_id == dataset_id,
+                AnomalyResult.version_id == version_id,
+                AnomalyFeedback.user_id == user_id,
+            )
+            .group_by(AnomalyFeedback.label)
+            .all()
+        )
+        for lbl, cnt in rows:
+            feedback_counts[lbl] = int(cnt)
+    reviewed = feedback_counts["true_positive"] + feedback_counts["false_positive"]
+    unreviewed = max(0, total - sum(feedback_counts.values()))
+    fp_rate = round((feedback_counts["false_positive"] / reviewed) * 100.0, 1) if reviewed > 0 else None
+
     return {
         "total": total,
         "by_method": by_method,
         "by_severity": by_severity,
         "by_column": by_column,
+        "feedback_summary": {
+            **feedback_counts,
+            "unreviewed": unreviewed,
+            "false_positive_rate": fp_rate,
+        },
     }
 
 
@@ -143,5 +174,57 @@ def list_anomalies(
         .limit(per_page)
         .all()
     )
-    summary = _compute_summary(dataset.id, version.id)
-    return [i.to_dict() for i in items], total, summary
+    anomaly_ids = [i.id for i in items]
+    fb_map = {}
+    if anomaly_ids:
+        for fb in AnomalyFeedback.query.filter(
+            AnomalyFeedback.anomaly_id.in_(anomaly_ids),
+            AnomalyFeedback.user_id == user_id,
+        ).all():
+            fb_map[fb.anomaly_id] = fb.to_dict()
+
+    serialized = []
+    for i in items:
+        d = i.to_dict()
+        d["feedback"] = fb_map.get(i.id)
+        serialized.append(d)
+
+    summary = _compute_summary(dataset.id, version.id, user_id=user_id)
+    return serialized, total, summary
+
+
+def submit_anomaly_feedback(
+    user_id: str,
+    anomaly_id: str,
+    label: str,
+    comment: str | None = None,
+) -> dict:
+    row = (
+        db.session.query(AnomalyResult, Dataset)
+        .join(Dataset, AnomalyResult.dataset_id == Dataset.id)
+        .filter(
+            AnomalyResult.id == anomaly_id,
+            Dataset.user_id == user_id,
+            Dataset.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if row is None:
+        raise ApiError("Anomaly record not found.", 404, "anomaly_not_found")
+
+    fb = AnomalyFeedback.query.filter_by(anomaly_id=anomaly_id, user_id=user_id).first()
+    clean_comment = comment.strip() if isinstance(comment, str) and comment.strip() else None
+    if fb is None:
+        fb = AnomalyFeedback(
+            anomaly_id=anomaly_id,
+            user_id=user_id,
+            label=label,
+            comment=clean_comment,
+        )
+        db.session.add(fb)
+    else:
+        fb.label = label
+        if comment is not None:
+            fb.comment = clean_comment
+    db.session.commit()
+    return fb.to_dict()
