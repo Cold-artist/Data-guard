@@ -5,6 +5,8 @@ from pathlib import Path
 from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
+from sqlalchemy import func
+
 from app.engine.loader import (
     DatasetLoadError,
     build_preview,
@@ -12,8 +14,13 @@ from app.engine.loader import (
     load_dataframe,
     normalize_extension,
 )
+from app.engine.schema_diff import diff_schemas, extract_schema_snapshot
 from app.extensions import db
+from app.models.anomaly import AnomalyResult
 from app.models.dataset import Dataset, DatasetVersion
+from app.models.monitoring import SchemaSnapshot
+from app.models.quality import QualityAssessment
+from app.models.validation import QualityIssue
 from app.services.storage_service import StorageError, get_storage_backend
 from app.utils.errors import ApiError
 
@@ -228,3 +235,230 @@ def get_download_info(
     except StorageError as exc:
         raise ApiError(str(exc), 404, "file_not_found") from exc
     return file_path, version.original_filename
+
+
+def _snapshot_for_version(dataset_id: str, version: DatasetVersion) -> list[dict]:
+    snap = SchemaSnapshot.query.filter_by(version_id=version.id).first()
+    if snap is not None:
+        return snap.schema_json or []
+    storage = get_storage_backend()
+    df = load_dataframe(storage.resolve_path(version.storage_key), version.file_format)
+    schema = extract_schema_snapshot(df)
+    db.session.add(
+        SchemaSnapshot(dataset_id=dataset_id, version_id=version.id, schema_json=schema)
+    )
+    return schema
+
+
+def upload_dataset_version(
+    user_id: str,
+    dataset_id: str,
+    file_obj: FileStorage,
+) -> tuple[Dataset, DatasetVersion, dict | None]:
+    """Upload a new versioned snapshot onto an existing dataset and record schema changes."""
+    dataset = _get_owned_dataset(user_id, dataset_id)
+    raw_filename = (file_obj.filename or "").strip()
+    if not raw_filename:
+        raise ApiError("No file selected for upload.", 400, "missing_file")
+
+    try:
+        file_format = normalize_extension(raw_filename)
+    except DatasetLoadError as exc:
+        raise ApiError(str(exc), 400, "unsupported_format") from exc
+
+    prev_version = dataset.get_current_version()
+    max_num = max((v.version_number for v in dataset.versions), default=0)
+    next_num = max_num + 1
+    safe_original_name = secure_filename(raw_filename) or f"dataset_v{next_num}.{file_format}"
+
+    storage = get_storage_backend()
+    try:
+        storage_key, file_size, checksum = storage.save(
+            stream=file_obj.stream,
+            user_id=user_id,
+            dataset_id=dataset.id,
+            version_number=next_num,
+            extension=file_format,
+        )
+    except StorageError as exc:
+        raise ApiError(str(exc), 500, "storage_error") from exc
+
+    if file_size == 0:
+        storage.delete(storage_key)
+        raise ApiError("Uploaded file is empty.", 400, "empty_file")
+
+    try:
+        stored_path = storage.resolve_path(storage_key)
+        df = load_dataframe(stored_path, file_format)
+        schema_summary = extract_schema_summary(df)
+        new_snapshot = extract_schema_snapshot(df)
+        row_count = int(df.shape[0])
+        col_count = int(df.shape[1])
+    except DatasetLoadError as exc:
+        storage.delete(storage_key)
+        raise ApiError(str(exc), 400, "invalid_dataset_file") from exc
+    except Exception as exc:
+        storage.delete(storage_key)
+        raise ApiError(f"Failed to process uploaded file: {exc}", 400, "invalid_dataset_file") from exc
+
+    version_id = str(uuid.uuid4())
+    new_version = DatasetVersion(
+        id=version_id,
+        dataset_id=dataset.id,
+        version_number=next_num,
+        original_filename=safe_original_name,
+        storage_key=storage_key,
+        file_format=file_format,
+        file_size_bytes=file_size,
+        row_count=row_count,
+        col_count=col_count,
+        columns_json=schema_summary,
+        checksum_sha256=checksum,
+        status="ready",
+    )
+    db.session.add(new_version)
+    db.session.flush()
+    db.session.add(
+        SchemaSnapshot(dataset_id=dataset.id, version_id=new_version.id, schema_json=new_snapshot)
+    )
+
+    schema_diff = None
+    if prev_version is not None:
+        try:
+            prev_snapshot = _snapshot_for_version(dataset.id, prev_version)
+            schema_diff = diff_schemas(prev_snapshot, new_snapshot)
+            if schema_diff["has_changes"]:
+                db.session.add(
+                    QualityIssue(
+                        dataset_id=dataset.id,
+                        version_id=new_version.id,
+                        category="schema_change",
+                        title=f"Schema changed in v{next_num} (vs v{prev_version.version_number})",
+                        description=schema_diff["summary"],
+                        severity="High" if schema_diff["has_breaking_changes"] else "Medium",
+                        status="Open",
+                        affected_count=(
+                            len(schema_diff["added_columns"])
+                            + len(schema_diff["removed_columns"])
+                            + len(schema_diff["type_changes"])
+                            + len(schema_diff["nullability_shifts"])
+                        ),
+                        sample_values_json=[],
+                        evidence_json=schema_diff,
+                    )
+                )
+        except Exception:
+            schema_diff = None
+
+    dataset.current_version_id = new_version.id
+    dataset.updated_at = datetime.now(timezone.utc)
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        storage.delete(storage_key)
+        raise
+
+    db.session.refresh(dataset)
+    return dataset, new_version, schema_diff
+
+
+def _issue_signature(issue: QualityIssue) -> tuple:
+    return (issue.rule_id or "", issue.column_name or "", issue.category, issue.title)
+
+
+def compare_dataset_versions(
+    user_id: str,
+    dataset_id: str,
+    base_version_id: str,
+    target_version_id: str,
+) -> dict:
+    dataset = _get_owned_dataset(user_id, dataset_id)
+    base_ver = _get_dataset_version(dataset, base_version_id)
+    target_ver = _get_dataset_version(dataset, target_version_id)
+
+    try:
+        base_schema = _snapshot_for_version(dataset.id, base_ver)
+        target_schema = _snapshot_for_version(dataset.id, target_ver)
+        db.session.commit()
+    except (StorageError, DatasetLoadError) as exc:
+        raise ApiError(str(exc), 500, "version_comparison_failed") from exc
+
+    schema_diff = diff_schemas(base_schema, target_schema)
+
+    base_qa = (
+        QualityAssessment.query.filter_by(dataset_id=dataset.id, version_id=base_ver.id)
+        .order_by(QualityAssessment.created_at.desc())
+        .first()
+    )
+    target_qa = (
+        QualityAssessment.query.filter_by(dataset_id=dataset.id, version_id=target_ver.id)
+        .order_by(QualityAssessment.created_at.desc())
+        .first()
+    )
+
+    dim_deltas = {}
+    for dim in ("completeness", "uniqueness", "validity", "consistency", "timeliness"):
+        b_score = (base_qa.dimension_scores_json or {}).get(dim, {}).get("score") if base_qa else None
+        t_score = (target_qa.dimension_scores_json or {}).get(dim, {}).get("score") if target_qa else None
+        dim_deltas[dim] = {
+            "base": b_score,
+            "target": t_score,
+            "delta": round(t_score - b_score, 2) if b_score is not None and t_score is not None else None,
+        }
+
+    base_issues = QualityIssue.query.filter_by(dataset_id=dataset.id, version_id=base_ver.id).all()
+    target_issues = QualityIssue.query.filter_by(dataset_id=dataset.id, version_id=target_ver.id).all()
+    base_sigs = {_issue_signature(i): i for i in base_issues}
+    target_sigs = {_issue_signature(i): i for i in target_issues}
+
+    new_issues = [i.to_dict() for sig, i in target_sigs.items() if sig not in base_sigs]
+    resolved_issues = [i.to_dict() for sig, i in base_sigs.items() if sig not in target_sigs]
+    persisting_count = sum(1 for sig in target_sigs if sig in base_sigs)
+
+    def _anom_counts(ver_id: str) -> dict[str, int]:
+        return {
+            m: int(c)
+            for m, c in db.session.query(AnomalyResult.method, func.count(AnomalyResult.id))
+            .filter_by(dataset_id=dataset.id, version_id=ver_id)
+            .group_by(AnomalyResult.method)
+            .all()
+        }
+
+    base_anom = _anom_counts(base_ver.id)
+    target_anom = _anom_counts(target_ver.id)
+
+    return {
+        "dataset_id": dataset.id,
+        "base_version": base_ver.to_dict(),
+        "target_version": target_ver.to_dict(),
+        "deltas": {
+            "row_count": target_ver.row_count - base_ver.row_count,
+            "col_count": target_ver.col_count - base_ver.col_count,
+            "file_size_bytes": target_ver.file_size_bytes - base_ver.file_size_bytes,
+            "overall_score": (
+                round(target_qa.overall_score - base_qa.overall_score, 2)
+                if base_qa and target_qa
+                else None
+            ),
+        },
+        "quality": {
+            "base": base_qa.to_dict() if base_qa else None,
+            "target": target_qa.to_dict() if target_qa else None,
+            "dimensions": dim_deltas,
+        },
+        "schema_diff": schema_diff,
+        "issues": {
+            "base_count": len(base_issues),
+            "target_count": len(target_issues),
+            "new_issues": new_issues,
+            "resolved_issues": resolved_issues,
+            "persisting_count": persisting_count,
+        },
+        "anomalies": {
+            "base": base_anom,
+            "target": target_anom,
+            "base_total": sum(base_anom.values()),
+            "target_total": sum(target_anom.values()),
+        },
+    }

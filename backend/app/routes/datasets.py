@@ -3,6 +3,7 @@ from flask_jwt_extended import jwt_required
 
 from app.schemas.dataset import UpdateDatasetSchema
 from app.services.dataset_service import (
+    compare_dataset_versions,
     delete_dataset,
     get_dataset_detail,
     get_download_info,
@@ -10,6 +11,7 @@ from app.services.dataset_service import (
     preview_dataset,
     update_dataset,
     upload_dataset,
+    upload_dataset_version,
 )
 from app.utils.auth import get_current_user
 from app.utils.errors import ApiError
@@ -128,6 +130,49 @@ def get_dataset_versions(dataset_id: str):
     user = get_current_user()
     dataset = get_dataset_detail(user.id, dataset_id)
     return success_response({"versions": [v.to_dict() for v in dataset.versions]})
+
+
+@datasets_bp.post("/<dataset_id>/versions")
+@jwt_required()
+def create_dataset_version(dataset_id: str):
+    user = get_current_user()
+    file_obj = request.files.get("file")
+    if file_obj is None:
+        raise ApiError("A dataset file is required under field 'file'.", 400, "missing_file")
+    dataset, new_version, schema_diff = upload_dataset_version(
+        user_id=user.id,
+        dataset_id=dataset_id,
+        file_obj=file_obj,
+    )
+    return success_response(
+        {
+            "dataset": dataset.to_dict(include_versions=True),
+            "version": new_version.to_dict(),
+            "schema_diff": schema_diff,
+        },
+        status_code=201,
+    )
+
+
+@datasets_bp.get("/<dataset_id>/compare")
+@jwt_required()
+def compare_versions(dataset_id: str):
+    user = get_current_user()
+    base_version_id = request.args.get("base_version_id")
+    target_version_id = request.args.get("target_version_id")
+    if not base_version_id or not target_version_id:
+        raise ApiError(
+            "Both 'base_version_id' and 'target_version_id' query parameters are required.",
+            400,
+            "validation_error",
+        )
+    comparison = compare_dataset_versions(
+        user_id=user.id,
+        dataset_id=dataset_id,
+        base_version_id=base_version_id,
+        target_version_id=target_version_id,
+    )
+    return success_response({"comparison": comparison})
 
 
 @datasets_bp.get("/<dataset_id>/download")

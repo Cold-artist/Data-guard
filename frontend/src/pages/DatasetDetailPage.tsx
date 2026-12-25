@@ -1,17 +1,38 @@
-import { Activity, ArrowLeft, BarChart3, Download, Save, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  BarChart3,
+  Download,
+  GitCompareArrows,
+  Save,
+  ShieldCheck,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiClientError } from "../api/client";
 import { datasetsApi } from "../api/datasets";
 import { ErrorState, InlineAlert, LoadingState } from "../components/States";
-import type { Dataset, DatasetPreview } from "../types/dataset";
+import type {
+  Dataset,
+  DatasetPreview,
+  VersionComparison,
+} from "../types/dataset";
 import { formatBytes, formatDateTime } from "../utils/format";
+
+function formatDelta(val: number | null | undefined, suffix = ""): string {
+  if (val === null || val === undefined) return "—";
+  if (val === 0) return `0${suffix}`;
+  return `${val > 0 ? "+" : ""}${val}${suffix}`;
+}
 
 export function DatasetDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
   const [dataset, setDataset] = useState<Dataset | null>(null);
+  const [selectedVersionId, setSelectedVersionId] = useState<string>("");
   const [preview, setPreview] = useState<DatasetPreview | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -22,9 +43,18 @@ export function DatasetDetailPage() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [saveMessage, setSaveMessage] = useState<{
-    variant: "success" | "error";
+    variant: "success" | "error" | "info";
     message: string;
   } | null>(null);
+
+  const [showUploadVer, setShowUploadVer] = useState(false);
+  const [versionFile, setVersionFile] = useState<File | null>(null);
+  const [uploadingVer, setUploadingVer] = useState(false);
+
+  const [baseVerId, setBaseVerId] = useState("");
+  const [targetVerId, setTargetVerId] = useState("");
+  const [comparing, setComparing] = useState(false);
+  const [comparison, setComparison] = useState<VersionComparison | null>(null);
 
   const loadDetail = useCallback(async () => {
     if (!id) return;
@@ -35,6 +65,12 @@ export function DatasetDetailPage() {
       setDataset(ds);
       setEditName(ds.name);
       setEditDescription(ds.description ?? "");
+      setSelectedVersionId((prev) => prev || ds.current_version_id || "");
+      const versions = ds.versions ?? [];
+      if (versions.length >= 2) {
+        setTargetVerId((prev) => prev || versions[0].id);
+        setBaseVerId((prev) => prev || versions[1].id);
+      }
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -50,14 +86,19 @@ export function DatasetDetailPage() {
     if (!id) return;
     setPreviewLoading(true);
     try {
-      const data = await datasetsApi.preview(id, previewPage, 20);
+      const data = await datasetsApi.preview(
+        id,
+        previewPage,
+        20,
+        selectedVersionId || undefined
+      );
       setPreview(data);
     } catch {
       setPreview(null);
     } finally {
       setPreviewLoading(false);
     }
-  }, [id, previewPage]);
+  }, [id, previewPage, selectedVersionId]);
 
   useEffect(() => {
     loadDetail();
@@ -80,16 +121,69 @@ export function DatasetDetailPage() {
       });
       setDataset(updated);
       setEditing(false);
-      setSaveMessage({
-        variant: "success",
-        message: "Dataset metadata updated.",
-      });
+      setSaveMessage({ variant: "success", message: "Dataset metadata updated." });
     } catch (err) {
       setSaveMessage({
         variant: "error",
         message:
           err instanceof ApiClientError ? err.message : "Failed to update dataset.",
       });
+    }
+  };
+
+  const handleUploadVersion = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!dataset || !versionFile) return;
+    setUploadingVer(true);
+    setSaveMessage(null);
+    try {
+      const res = await datasetsApi.uploadVersion(dataset.id, versionFile);
+      setDataset(res.dataset);
+      setSelectedVersionId(res.version.id);
+      setPreviewPage(1);
+      setVersionFile(null);
+      setShowUploadVer(false);
+      const versions = res.dataset.versions ?? [];
+      if (versions.length >= 2) {
+        setTargetVerId(versions[0].id);
+        setBaseVerId(versions[1].id);
+      }
+      setSaveMessage({
+        variant: res.schema_diff?.has_changes ? "info" : "success",
+        message: res.schema_diff?.has_changes
+          ? `Uploaded v${res.version.version_number}. Schema changes detected: ${res.schema_diff.summary}`
+          : `Uploaded v${res.version.version_number} with matching schema.`,
+      });
+    } catch (err) {
+      setSaveMessage({
+        variant: "error",
+        message:
+          err instanceof ApiClientError ? err.message : "Failed to upload new version.",
+      });
+    } finally {
+      setUploadingVer(false);
+    }
+  };
+
+  const handleCompare = async () => {
+    if (!dataset || !baseVerId || !targetVerId) return;
+    setComparing(true);
+    setSaveMessage(null);
+    try {
+      const { comparison: comp } = await datasetsApi.compareVersions(
+        dataset.id,
+        baseVerId,
+        targetVerId
+      );
+      setComparison(comp);
+    } catch (err) {
+      setSaveMessage({
+        variant: "error",
+        message:
+          err instanceof ApiClientError ? err.message : "Failed to compare versions.",
+      });
+    } finally {
+      setComparing(false);
     }
   };
 
@@ -108,16 +202,12 @@ export function DatasetDetailPage() {
     }
   };
 
-  const handleDownload = async () => {
+  const handleDownload = async (verId?: string, filename?: string) => {
     if (!dataset) return;
-    const filename =
-      dataset.latest_version?.original_filename ?? `${dataset.name}.csv`;
+    const targetName =
+      filename ?? dataset.latest_version?.original_filename ?? `${dataset.name}.csv`;
     try {
-      await datasetsApi.download(
-        dataset.id,
-        filename,
-        dataset.latest_version?.id
-      );
+      await datasetsApi.download(dataset.id, targetName, verId ?? dataset.latest_version?.id);
     } catch (err) {
       setSaveMessage({
         variant: "error",
@@ -143,7 +233,9 @@ export function DatasetDetailPage() {
     );
   }
 
-  const version = dataset.latest_version;
+  const versions = dataset.versions ?? (dataset.latest_version ? [dataset.latest_version] : []);
+  const version =
+    versions.find((v) => v.id === selectedVersionId) ?? dataset.latest_version;
 
   return (
     <div className="space-y-6">
@@ -186,14 +278,22 @@ export function DatasetDetailPage() {
           </Link>
           <button
             type="button"
-            onClick={() => setEditing((v) => !v)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            onClick={() => setShowUploadVer((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            {editing ? "Cancel edit" : "Edit metadata"}
+            <UploadCloud className="h-4 w-4" />
+            New version
           </button>
           <button
             type="button"
-            onClick={handleDownload}
+            onClick={() => setEditing((v) => !v)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            {editing ? "Cancel edit" : "Edit"}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownload(version?.id, version?.original_filename)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <Download className="h-4 w-4" />
@@ -212,6 +312,37 @@ export function DatasetDetailPage() {
 
       {saveMessage && (
         <InlineAlert variant={saveMessage.variant} message={saveMessage.message} />
+      )}
+
+      {showUploadVer && (
+        <form
+          onSubmit={handleUploadVersion}
+          className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-5 flex flex-wrap items-end gap-4"
+        >
+          <div className="flex-1 min-w-[240px]">
+            <label
+              htmlFor="new-version-file"
+              className="mb-1 block text-xs font-medium text-slate-700"
+            >
+              Upload new snapshot (CSV, XLSX, or JSON)
+            </label>
+            <input
+              id="new-version-file"
+              type="file"
+              accept=".csv,.xlsx,.json"
+              required
+              onChange={(e) => setVersionFile(e.target.files?.[0] ?? null)}
+              className="block w-full rounded-lg border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-indigo-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={uploadingVer || !versionFile}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {uploadingVer ? "Uploading..." : "Upload version"}
+          </button>
+        </form>
       )}
 
       {editing && (
@@ -291,15 +422,158 @@ export function DatasetDetailPage() {
         </div>
       </div>
 
+      {/* Version History & Side-by-Side Comparison */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">
+            Version History ({versions.length})
+          </h2>
+          {versions.length >= 2 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <select
+                value={baseVerId}
+                onChange={(e) => setBaseVerId(e.target.value)}
+                aria-label="Base version for comparison"
+                className="rounded-md border border-slate-300 bg-white px-2 py-1"
+              >
+                {versions.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    Base: v{v.version_number}
+                  </option>
+                ))}
+              </select>
+              <span>→</span>
+              <select
+                value={targetVerId}
+                onChange={(e) => setTargetVerId(e.target.value)}
+                aria-label="Target version for comparison"
+                className="rounded-md border border-slate-300 bg-white px-2 py-1"
+              >
+                {versions.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    Target: v{v.version_number}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleCompare}
+                disabled={comparing || !baseVerId || !targetVerId}
+                className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-3 py-1 font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              >
+                <GitCompareArrows className="h-3.5 w-3.5" />
+                {comparing ? "Comparing..." : "Compare"}
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <thead className="bg-slate-50 text-left font-semibold uppercase text-slate-500">
+              <tr>
+                <th className="px-3 py-2">Version</th>
+                <th className="px-3 py-2">File</th>
+                <th className="px-3 py-2">Rows</th>
+                <th className="px-3 py-2">Cols</th>
+                <th className="px-3 py-2">Size</th>
+                <th className="px-3 py-2">Uploaded</th>
+                <th className="px-3 py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {versions.map((v) => {
+                const isViewing = version?.id === v.id;
+                return (
+                  <tr key={v.id} className={isViewing ? "bg-indigo-50/60" : ""}>
+                    <td className="px-3 py-2 font-semibold text-slate-900">
+                      v{v.version_number}
+                      {v.id === dataset.current_version_id && (
+                        <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                          Current
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-slate-700">{v.original_filename}</td>
+                    <td className="px-3 py-2 tabular-nums">{v.row_count.toLocaleString()}</td>
+                    <td className="px-3 py-2 tabular-nums">{v.col_count}</td>
+                    <td className="px-3 py-2 tabular-nums">{formatBytes(v.file_size_bytes)}</td>
+                    <td className="px-3 py-2 text-slate-500">{formatDateTime(v.uploaded_at)}</td>
+                    <td className="px-3 py-2 text-right space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedVersionId(v.id);
+                          setPreviewPage(1);
+                        }}
+                        className="font-medium text-indigo-600 hover:underline"
+                      >
+                        Preview
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(v.id, v.original_filename)}
+                        className="font-medium text-slate-600 hover:underline"
+                      >
+                        Download
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {comparison && (
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-slate-900">
+                Comparison: v{comparison.base_version.version_number} → v
+                {comparison.target_version.version_number}
+              </p>
+              <span className="text-slate-600">
+                Rows: {formatDelta(comparison.deltas.row_count)} · Cols:{" "}
+                {formatDelta(comparison.deltas.col_count)} · Overall Score:{" "}
+                {formatDelta(comparison.deltas.overall_score)}
+              </span>
+            </div>
+            <p className="text-slate-700">
+              <strong>Schema:</strong> {comparison.schema_diff.summary} ·{" "}
+              <strong>Issues:</strong> +{comparison.issues.new_issues.length} new,{" "}
+              -{comparison.issues.resolved_issues.length} resolved,{" "}
+              {comparison.issues.persisting_count} persisting ·{" "}
+              <strong>Anomalies:</strong> {comparison.anomalies.base_total} →{" "}
+              {comparison.anomalies.target_total}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-5">
+              {Object.entries(comparison.quality.dimensions).map(([dim, d]) => (
+                <div key={dim} className="rounded border border-slate-200 bg-white p-2">
+                  <p className="uppercase text-[10px] font-semibold text-slate-500">
+                    {dim}
+                  </p>
+                  <p className="mt-0.5 tabular-nums font-semibold text-slate-900">
+                    {d.base ?? "—"} → {d.target ?? "—"}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Δ {formatDelta(d.delta)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Schema Summary */}
       {version && (
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-slate-900">
-              Inferred Schema
+              Inferred Schema (v{version.version_number})
             </h2>
             <span className="text-xs text-slate-500">
-              Uploaded {formatDateTime(version.uploaded_at)} · {version.original_filename}
+              {version.original_filename}
             </span>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -321,10 +595,12 @@ export function DatasetDetailPage() {
       {/* Paginated Preview */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <h2 className="text-base font-semibold text-slate-900">Data Preview</h2>
+          <h2 className="text-base font-semibold text-slate-900">
+            Data Preview {version ? `(v${version.version_number})` : ""}
+          </h2>
           {preview && (
             <span className="text-xs text-slate-500">
-              Showing page {preview.page} of {preview.total_pages} ({preview.total_rows.toLocaleString()} rows)
+              Page {preview.page} of {preview.total_pages} ({preview.total_rows.toLocaleString()} rows)
             </span>
           )}
         </div>

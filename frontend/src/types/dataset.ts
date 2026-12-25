@@ -50,3 +50,48 @@ export interface DatasetPreview {
   total_rows: number;
   total_pages: number;
 }
+
+export interface DimensionDelta {
+  base: number | null;
+  target: number | null;
+  delta: number | null;
+}
+
+export interface VersionComparison {
+  dataset_id: string;
+  base_version: DatasetVersion;
+  target_version: DatasetVersion;
+  deltas: {
+    row_count: number;
+    col_count: number;
+    file_size_bytes: number;
+    overall_score: number | null;
+  };
+  quality: {
+    base: { overall_score: number; classification: string } | null;
+    target: { overall_score: number; classification: string } | null;
+    dimensions: Record<string, DimensionDelta>;
+  };
+  schema_diff: {
+    has_changes: boolean;
+    has_breaking_changes: boolean;
+    added_columns: Array<{ name: string; inferred_type: string }>;
+    removed_columns: Array<{ name: string; inferred_type: string }>;
+    type_changes: Array<{ column: string; from_type: string; to_type: string }>;
+    nullability_shifts: Array<{ column: string; from_pct: number; to_pct: number; delta_pct: number }>;
+    summary: string;
+  };
+  issues: {
+    base_count: number;
+    target_count: number;
+    new_issues: Array<{ id: string; title: string; severity: string }>;
+    resolved_issues: Array<{ id: string; title: string; severity: string }>;
+    persisting_count: number;
+  };
+  anomalies: {
+    base: Record<string, number>;
+    target: Record<string, number>;
+    base_total: number;
+    target_total: number;
+  };
+}

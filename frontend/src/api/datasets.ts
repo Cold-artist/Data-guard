@@ -2,7 +2,9 @@ import { apiDownloadBlob, apiRequest, apiRequestEnvelope } from "./client";
 import type {
   Dataset,
   DatasetPreview,
+  DatasetVersion,
   PaginationMeta,
+  VersionComparison,
 } from "../types/dataset";
 
 export const datasetsApi = {
@@ -64,6 +66,29 @@ export const datasetsApi = {
     });
     if (versionId) query.set("version_id", versionId);
     return apiRequest<DatasetPreview>(`/datasets/${id}/preview?${query}`);
+  },
+
+  uploadVersion(datasetId: string, file: File) {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiRequest<{
+      dataset: Dataset;
+      version: DatasetVersion;
+      schema_diff: VersionComparison["schema_diff"] | null;
+    }>(`/datasets/${datasetId}/versions`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  compareVersions(datasetId: string, baseVersionId: string, targetVersionId: string) {
+    const q = new URLSearchParams({
+      base_version_id: baseVersionId,
+      target_version_id: targetVersionId,
+    });
+    return apiRequest<{ comparison: VersionComparison }>(
+      `/datasets/${datasetId}/compare?${q.toString()}`
+    );
   },
 
   async download(id: string, fallbackFilename: string, versionId?: string) {
