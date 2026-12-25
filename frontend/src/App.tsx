@@ -7,6 +7,7 @@ import { IssueDetailPage } from "./pages/IssueDetailPage";
 import { IssuesPage } from "./pages/IssuesPage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
+import { DriftPage } from "./pages/DriftPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -30,16 +31,7 @@ export default function App() {
           <Route path="/profiling" element={<ProfilingPage />} />
           <Route path="/quality" element={<QualityPage />} />
           <Route path="/anomalies" element={<AnomaliesPage />} />
-          <Route
-            path="/drift"
-            element={
-              <ModulePlaceholderPage
-                title="Drift"
-                phase="Phase 9"
-                description="Schema change detection and distribution drift analysis (PSI, KS, Chi-Square, JS) will be implemented in Phase 9."
-              />
-            }
-          />
+          <Route path="/drift" element={<DriftPage />} />
           <Route path="/issues" element={<IssuesPage />} />
           <Route path="/issues/:id" element={<IssueDetailPage />} />
           <Route

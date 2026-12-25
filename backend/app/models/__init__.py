@@ -1,5 +1,6 @@
 from app.models.anomaly import AnomalyResult
 from app.models.dataset import Dataset, DatasetVersion
+from app.models.monitoring import DriftAssessment, SchemaSnapshot
 from app.models.profile import DatasetColumn, DatasetProfile
 from app.models.quality import QualityAssessment
 from app.models.user import PasswordResetToken, TokenBlocklist, User
@@ -17,4 +18,6 @@ __all__ = [
     "ValidationRule",
     "QualityIssue",
     "AnomalyResult",
+    "SchemaSnapshot",
+    "DriftAssessment",
 ]
