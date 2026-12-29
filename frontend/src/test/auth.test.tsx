@@ -192,27 +192,16 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
   it("updates profile on settings page for authenticated user", async () => {
     tokenStorage.setTokens("acc-1", "ref-1");
 
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            data: {
-              user: {
-                id: "u-1",
-                email: "jane@example.com",
-                full_name: "Jane Doe",
-                role: "user",
-                is_active: true,
-                created_at: null,
-                updated_at: null,
-              },
-            },
-          }),
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/notifications")) {
+        return new Response(
+          JSON.stringify({ data: { items: [], unread_count: 0 } }),
           { status: 200, headers: { "Content-Type": "application/json" } }
-        )
-      )
-      .mockResolvedValueOnce(
-        new Response(
+        );
+      }
+      if (init?.method === "PATCH") {
+        return new Response(
           JSON.stringify({
             data: {
               user: {
@@ -227,8 +216,25 @@ describe("DataGuard Phase 1 Auth & Routing", () => {
             },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
-        )
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          data: {
+            user: {
+              id: "u-1",
+              email: "jane@example.com",
+              full_name: "Jane Doe",
+              role: "user",
+              is_active: true,
+              created_at: null,
+              updated_at: null,
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
       );
+    });
 
     renderApp("/settings");
     const nameInput = await screen.findByLabelText(/full name/i);

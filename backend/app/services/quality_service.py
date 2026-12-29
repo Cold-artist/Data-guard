@@ -4,6 +4,7 @@ from app.extensions import db
 from app.models.profile import DatasetColumn
 from app.models.quality import QualityAssessment
 from app.services.dataset_service import _get_dataset_version, _get_owned_dataset
+from app.services.notification_service import create_notification
 from app.services.storage_service import StorageError, get_storage_backend
 from app.utils.errors import ApiError
 
@@ -75,6 +76,16 @@ def run_quality_assessment(
         },
     )
     db.session.add(assessment)
+    if assessment.overall_score < 60.0:
+        create_notification(
+            user_id=user_id,
+            dataset_id=dataset.id,
+            notif_type="quality_drop",
+            severity="High",
+            title=f"Poor quality score on {dataset.name} ({assessment.overall_score:.1f})",
+            message=f"Assessment scored {assessment.overall_score:.1f}/100 ({assessment.classification}).",
+            link=f"/quality?datasetId={dataset.id}",
+        )
     db.session.commit()
 
     return {

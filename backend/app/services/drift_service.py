@@ -5,6 +5,7 @@ from app.extensions import db
 from app.models.dataset import Dataset
 from app.models.monitoring import DriftAssessment, SchemaSnapshot
 from app.services.dataset_service import _get_dataset_version, _get_owned_dataset
+from app.services.notification_service import create_notification
 from app.services.storage_service import StorageError, get_storage_backend
 from app.utils.errors import ApiError
 
@@ -82,6 +83,16 @@ def compare_drift(
         results_json=comparison["columns"],
     )
     db.session.add(assessment)
+    if comparison["overall_status"] == "Significant Drift":
+        create_notification(
+            user_id=user_id,
+            dataset_id=curr_ds.id,
+            notif_type="drift_detected",
+            severity="High",
+            title=f"Significant drift detected in {curr_ds.name}",
+            message=f"{comparison['drifted_columns_count']} column(s) drifted vs {ref_ds.name}.",
+            link="/drift",
+        )
     db.session.commit()
 
     payload = assessment.to_dict()

@@ -9,11 +9,11 @@ import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
 import { DriftPage } from "./pages/DriftPage";
 import { LoginPage } from "./pages/LoginPage";
-import { ModulePlaceholderPage } from "./pages/ModulePlaceholderPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ProfilingPage } from "./pages/ProfilingPage";
 import { QualityPage } from "./pages/QualityPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 export default function App() {
@@ -34,16 +34,7 @@ export default function App() {
           <Route path="/drift" element={<DriftPage />} />
           <Route path="/issues" element={<IssuesPage />} />
           <Route path="/issues/:id" element={<IssueDetailPage />} />
-          <Route
-            path="/reports"
-            element={
-              <ModulePlaceholderPage
-                title="Reports"
-                phase="Phase 12"
-                description="Exportable PDF, CSV, and JSON reports will be implemented in Phase 12."
-              />
-            }
-          />
+          <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>

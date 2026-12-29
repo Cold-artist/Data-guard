@@ -14,9 +14,11 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { notificationsApi, type NotificationItem } from "../api/notifications";
 import { useAuth } from "../contexts/AuthContext";
+import { formatDateTime } from "../utils/format";
 
 const navItems = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
@@ -34,6 +36,49 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    notificationsApi
+      .list()
+      .then((res) => {
+        if (!active) return;
+        setNotifications(res.items);
+        setUnreadCount(res.unread_count);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleMarkAllRead = async () => {
+    try {
+      await notificationsApi.markAllRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setUnreadCount(0);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenNotification = async (item: NotificationItem) => {
+    if (!item.is_read) {
+      try {
+        await notificationsApi.markRead(item.id);
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+        );
+        setUnreadCount((c) => Math.max(0, c - 1));
+      } catch {
+        // ignore
+      }
+    }
+    setNotifOpen(false);
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -156,16 +201,64 @@ export function AppShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="relative flex items-center gap-3">
             <button
               type="button"
-              disabled
-              title="Alerts will be enabled in Phase 12"
-              aria-label="Notifications (unavailable in Phase 1)"
-              className="rounded-lg p-2 text-slate-300 cursor-not-allowed"
+              onClick={() => setNotifOpen((v) => !v)}
+              aria-label="Notifications"
+              className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
             >
               <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
             </button>
+            {notifOpen && (
+              <div className="absolute right-12 top-12 z-40 w-80 rounded-xl border border-slate-200 bg-white shadow-lg">
+                <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+                  <span className="text-xs font-semibold text-slate-900">
+                    Alerts ({unreadCount} unread)
+                  </span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-[11px] font-medium text-indigo-600 hover:underline"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                  {notifications.length === 0 ? (
+                    <p className="px-4 py-6 text-center text-xs text-slate-500">
+                      No alerts yet.
+                    </p>
+                  ) : (
+                    notifications.slice(0, 10).map((item) => (
+                      <Link
+                        key={item.id}
+                        to={item.link || "/issues"}
+                        onClick={() => handleOpenNotification(item)}
+                        className={`block px-4 py-2.5 text-xs hover:bg-slate-50 ${
+                          item.is_read ? "opacity-70" : "bg-indigo-50/40"
+                        }`}
+                      >
+                        <p className="font-semibold text-slate-900">{item.title}</p>
+                        <p className="mt-0.5 text-slate-600 line-clamp-2">
+                          {item.message}
+                        </p>
+                        <p className="mt-1 text-[10px] text-slate-400">
+                          {formatDateTime(item.created_at)}
+                        </p>
+                      </Link>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
             <div className="h-6 w-px bg-slate-200" />
             <div className="text-right">
               <p className="text-sm font-medium leading-tight text-slate-900">

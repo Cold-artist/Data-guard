@@ -6,6 +6,7 @@ from app.extensions import db
 from app.models.validation import QualityIssue, ValidationRule
 from app.schemas.validation import _validate_rule_config
 from app.services.dataset_service import _get_dataset_version, _get_owned_dataset
+from app.services.notification_service import create_notification
 from app.services.storage_service import StorageError, get_storage_backend
 from app.utils.errors import ApiError
 
@@ -151,6 +152,16 @@ def run_validation(user_id: str, dataset_id: str, version_id: str | None = None)
                 db.session.add(issue_obj)
             db.session.flush()
             issue_dict = issue_obj.to_dict()
+            if rule.severity in ("Critical", "High") and existing_open is None:
+                create_notification(
+                    user_id=user_id,
+                    dataset_id=dataset.id,
+                    notif_type="critical_issue",
+                    severity=rule.severity,
+                    title=f"{rule.severity}: {title}",
+                    message=outcome["message"],
+                    link=f"/issues/{issue_obj.id}",
+                )
 
         results.append(
             {

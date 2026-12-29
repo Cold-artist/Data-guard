@@ -21,6 +21,7 @@ from app.models.dataset import Dataset, DatasetVersion
 from app.models.monitoring import SchemaSnapshot
 from app.models.quality import QualityAssessment
 from app.models.validation import QualityIssue
+from app.services.notification_service import create_notification
 from app.services.storage_service import StorageError, get_storage_backend
 from app.utils.errors import ApiError
 
@@ -347,6 +348,16 @@ def upload_dataset_version(
                         evidence_json=schema_diff,
                     )
                 )
+                if schema_diff["has_breaking_changes"]:
+                    create_notification(
+                        user_id=user_id,
+                        dataset_id=dataset.id,
+                        notif_type="schema_change",
+                        severity="High",
+                        title=f"Breaking schema change in {dataset.name} (v{next_num})",
+                        message=schema_diff["summary"],
+                        link=f"/datasets/{dataset.id}",
+                    )
         except Exception:
             schema_diff = None
 

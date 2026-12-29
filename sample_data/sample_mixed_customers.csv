@@ -1,0 +1,16 @@
+customer_id,full_name,email,city,age,spend,signup_date,status
+1,Aarav Sharma,aarav@example.com,Pune,29,420.50,2026-12-01,active
+2,Diya Patel,diya@example.com,pune,34,610.00,2026-12-05,active
+3,Kabir Verma,invalid-email,Mumbai,27,310.25,2026-12-07,active
+4,Ananya Nair,ananya@example.com,Delhi,41,890.00,2025-02-14,inactive
+5,Rohan Mehta,,Delhi,36,,2026-12-10,active
+6,Meera Joshi,meera@example.com,  Mumbai  ,31,540.75,2026-12-12,active
+7,Vikram Rao,vikram@example.com,Bangalore,150,220.00,2026-12-14,pending
+8,Sanya Kapoor,sanya@example.com,PUNE,28,480.00,2026-12-18,unknown
+9,Arjun Iyer,arjun@example.com,Chennai,45,760.40,2026-12-19,active
+10,Priya Das,priya@example.com,Kolkata,33,510.10,2026-12-20,active
+1,Aarav Sharma,aarav@example.com,Pune,29,420.50,2026-12-01,active
+11,Neha Singh,neha@example.com,Mumbai,39,650.00,2026-12-21,active
+12,Siddharth Sen,sid@example.com,Delhi,24,195.80,2026-12-22,active
+13,Kavya Reddy,kavya@example.com,Hyderabad,30,430.00,2026-12-23,active
+14,Ishaan Bose,ishaan@example.com,Kolkata,26,280.00,2026-12-24,active

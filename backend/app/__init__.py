@@ -10,8 +10,10 @@ from app.routes.datasets import datasets_bp
 from app.routes.drift import drift_bp
 from app.routes.health import health_bp
 from app.routes.issues import issues_bp
+from app.routes.notifications import notifications_bp
 from app.routes.profiling import profiling_bp
 from app.routes.quality import quality_bp
+from app.routes.reports import reports_bp
 from app.routes.validation import validation_bp
 from app.utils.errors import error_response, register_error_handlers
 
@@ -74,6 +76,8 @@ def create_app(config_name: str = "development") -> Flask:
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(issues_bp)
     app.register_blueprint(drift_bp)
+    app.register_blueprint(reports_bp)
+    app.register_blueprint(notifications_bp)
 
     @app.after_request
     def apply_security_headers(response):
